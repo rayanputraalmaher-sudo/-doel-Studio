@@ -1,0 +1,53 @@
+name: Deploy @doelPro Studio ke GitHub Pages
+
+on:
+  push:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validasi File Aplikasi
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cek file utama & icon.png
+        run: |
+          test -f index.html && echo "OK: index.html ditemukan"
+          test -f icon.png && echo "OK: icon.png ditemukan"
+          test -f manifest.json && echo "OK: manifest.json ditemukan"
+          test -f sw.js && echo "OK: sw.js ditemukan"
+
+  deploy:
+    name: Deploy ke GitHub Pages
+    needs: validate
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact situs
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "."
+
+      - name: Deploy ke GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
