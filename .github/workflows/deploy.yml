@@ -1,53 +1,94 @@
-name: Deploy @doelPro Studio ke GitHub Pages
+name: Build APK @doelPro Studio
 
 on:
   push:
     branches: ["main", "master"]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: true
-
 jobs:
-  validate:
-    name: Validasi File Aplikasi
+  build-apk:
+    name: Build Android APK
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Cek file utama & icon.png
-        run: |
-          test -f index.html && echo "OK: index.html ditemukan"
-          test -f icon.png && echo "OK: icon.png ditemukan"
-          test -f manifest.json && echo "OK: manifest.json ditemukan"
-          test -f sw.js && echo "OK: sw.js ditemukan"
-
-  deploy:
-    name: Deploy ke GitHub Pages
-    needs: validate
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload artifact situs
-        uses: actions/upload-pages-artifact@v3
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          path: "."
+          node-version: "22"
 
-      - name: Deploy ke GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Siapkan folder web (www)
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+          [ -f manifest.json ] && cp manifest.json www/ || true
+          [ -f sw.js ] && cp sw.js www/ || true
+          [ -f icon.png ] && cp icon.png www/ || true
+          [ -d assets ] && cp -r assets www/ || true
+
+      - name: Inisialisasi proyek Capacitor Android
+        run: |
+          npm init -y
+          npm install @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.doelpro.studio",
+            "appName": "@doelPro Studio",
+            "webDir": "www",
+            "bundledWebRuntime": false,
+            "server": {
+              "androidScheme": "https"
+            }
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Pasang icon.png ke launcher Android
+        run: |
+          if [ -f icon.png ]; then
+            python3 - << 'PY'
+          import os, sys
+          try:
+              from PIL import Image
+          except ImportError:
+              import subprocess
+              subprocess.check_call([sys.executable, "-m", "pip", "install", "pillow"])
+              from PIL import Image
+          src = Image.open("icon.png").convert("RGBA")
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          for folder, sz in sizes.items():
+              out_dir = os.path.join("android", "app", "src", "main", "res", folder)
+              if os.path.isdir(out_dir):
+                  resized = src.resize((sz, sz), Image.LANCZOS)
+                  resized.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
+                  resized.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
+          PY
+          fi
+
+      - name: Build APK (Debug)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload File APK ke Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: doelPro-Studio-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
