@@ -12,6 +12,9 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -1026,46 +1029,161 @@ PASAL 3 - FORCE MAJEURE DAN PENYELESAIAN SENGKETA
       });
     }
 
-    function handleFileUpload(file) {
+    async function handleFileUpload(file) {
       const info = document.getElementById('uploadedFileInfo');
       const nameEl = document.getElementById('uploadedFileName');
       const metaEl = document.getElementById('uploadedFileMeta');
       const thumb = document.getElementById('uploadedThumb');
       const icon = document.getElementById('uploadedIcon');
+      const sourceBox = document.getElementById('sourceText');
 
       nameEl.textContent = file.name;
       const sizeKb = (file.size / 1024).toFixed(1);
-      metaEl.textContent = `${file.type || 'Dokumen'} · ${sizeKb} KB · Siap diproses`;
+      metaEl.textContent = `${file.type || 'Dokumen'} · ${sizeKb} KB · Membaca isi file...`;
       info.classList.remove('hidden');
 
-      const ext = file.name.split('.').pop().toLowerCase();
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
 
-      if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
-        const reader = new FileReader();
-        reader.onload = ev => {
-          thumb.src = ev.target.result;
-          thumb.classList.remove('hidden');
-          icon.classList.add('hidden');
-        };
-        reader.readAsDataURL(file);
-        document.getElementById('sourceText').value = `[Hasil Ekstraksi OCR Gambar: ${file.name}]\n\n` + (currentTab === 'legal' ? SAMPLE_DOCS.legal : SAMPLE_DOCS.general);
-        showToast('Gambar berhasil dilampirkan! Teks contoh OCR siap diedit.', 'info');
-      } else if (['txt', 'md', 'csv'].includes(ext)) {
-        thumb.classList.add('hidden');
-        icon.classList.remove('hidden');
-        const reader = new FileReader();
-        reader.onload = ev => {
-          document.getElementById('sourceText').value = ev.target.result;
-          updateSourceCount();
-          showToast('Isi file teks berhasil dimuat!', 'success');
-        };
-        reader.readAsText(file);
-      } else {
-        // .docx, .doc, .pdf — graceful browser preview fallback
-        thumb.classList.add('hidden');
-        icon.classList.remove('hidden');
-        document.getElementById('sourceText').value = `[Dokumen Dilampirkan: ${file.name} (${sizeKb} KB)]\n\n` + (currentTab === 'legal' ? SAMPLE_DOCS.legal : SAMPLE_DOCS.general);
-        showToast(`File ${ext.toUpperCase()} terlampir! Anda bisa menempel teks asli atau langsung proses draf.`, 'info');
+      try {
+        if (['txt', 'md', 'csv', 'html'].includes(ext)) {
+          thumb.classList.add('hidden');
+          icon.classList.remove('hidden');
+          const text = await file.text();
+          sourceBox.value = text.trim();
+          metaEl.textContent = `${file.type || 'Teks'} · ${sizeKb} KB · Berhasil dibaca`;
+          showToast('Isi file teks berhasil diekstrak!', 'success');
+        } else if (ext === 'pdf') {
+          thumb.classList.add('hidden');
+          icon.classList.remove('hidden');
+          sourceBox.value = '';
+          if (typeof pdfjsLib === 'undefined') {
+            metaEl.textContent = `PDF · ${sizeKb} KB · Butuh koneksi internet untuk memuat pembaca PDF`;
+            showToast('Library PDF.js belum termuat. Periksa koneksi internet lalu coba lagi.', 'error');
+            updateSourceCount();
+            return;
+          }
+          pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          showToast(`Membaca file PDF "${file.name}"...`, 'info');
+          const arrayBuffer = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+          let fullText = [];
+          for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+            metaEl.textContent = `PDF · ${pdf.numPages} hal · Mengekstrak halaman ${pageNum}/${pdf.numPages}...`;
+            const page = await pdf.getPage(pageNum);
+            const content = await page.getTextContent();
+            // Rebuild lines cleanly based on Y coordinates
+            let lines = [];
+            let currentLine = '';
+            let lastY = null;
+            for (const item of content.items) {
+              const y = item.transform ? item.transform[5] : null;
+              if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) {
+                if (currentLine.trim()) lines.push(currentLine.trim());
+                currentLine = item.str;
+              } else {
+                currentLine += (currentLine && !currentLine.endsWith(' ') && !item.str.startsWith(' ') ? ' ' : '') + item.str;
+              }
+              if (y !== null) lastY = y;
+            }
+            if (currentLine.trim()) lines.push(currentLine.trim());
+            const pageText = lines.join('\n').trim();
+            if (pageText) fullText.push(pageText);
+          }
+          const extracted = fullText.join('\n\n').trim();
+          if (extracted.length > 0) {
+            sourceBox.value = extracted;
+            metaEl.textContent = `PDF · ${pdf.numPages} halaman · ${sizeKb} KB · Teks asli berhasil diekstrak!`;
+            showToast(`Berhasil membaca ${pdf.numPages} halaman PDF asli!`, 'success');
+          } else {
+            metaEl.textContent = `PDF Scan (tanpa lapisan teks) · ${pdf.numPages} hal · Memulai OCR...`;
+            showToast('PDF berupa hasil scan/gambar. Silakan jalankan OCR atau unggah versi JPG/PNG.', 'warn');
+            sourceBox.value = '';
+            // Auto-OCR page 1 if Tesseract is available
+            if (typeof Tesseract !== 'undefined') {
+              try {
+                const page = await pdf.getPage(1);
+                const viewport = page.getViewport({ scale: 2.0 });
+                const canvas = document.createElement('canvas');
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+                const ocrRes = await Tesseract.recognize(canvas, 'ind+eng');
+                const ocrText = (ocrRes.data.text || '').trim();
+                if (ocrText) {
+                  sourceBox.value = ocrText;
+                  metaEl.textContent = `PDF Scan · OCR Halaman 1 selesai · ${sizeKb} KB`;
+                  showToast('Teks berhasil dibaca lewat OCR dari PDF scan!', 'success');
+                }
+              } catch (ocrErr) {
+                console.warn('OCR PDF scan gagal:', ocrErr);
+              }
+            }
+          }
+        } else if (ext === 'docx') {
+          thumb.classList.add('hidden');
+          icon.classList.remove('hidden');
+          sourceBox.value = '';
+          if (typeof mammoth === 'undefined') {
+            metaEl.textContent = `DOCX · ${sizeKb} KB · Butuh koneksi internet untuk pembaca Word`;
+            showToast('Library Mammoth.js belum termuat. Periksa koneksi internet lalu coba lagi.', 'error');
+            updateSourceCount();
+            return;
+          }
+          showToast(`Membaca file Word "${file.name}"...`, 'info');
+          const arrayBuffer = await file.arrayBuffer();
+          const result = await mammoth.extractRawText({ arrayBuffer });
+          const text = (result.value || '').trim();
+          if (text) {
+            sourceBox.value = text;
+            metaEl.textContent = `Word (.docx) · ${sizeKb} KB · Teks asli berhasil diekstrak!`;
+            showToast('Isi dokumen Word berhasil diekstrak!', 'success');
+          } else {
+            metaEl.textContent = `Word (.docx) · ${sizeKb} KB · Tidak ada teks terbaca`;
+            showToast('Dokumen Word tampak kosong atau hanya berisi gambar.', 'warn');
+          }
+        } else if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
+          const reader = new FileReader();
+          reader.onload = ev => {
+            thumb.src = ev.target.result;
+            thumb.classList.remove('hidden');
+            icon.classList.add('hidden');
+          };
+          reader.readAsDataURL(file);
+          sourceBox.value = '';
+          if (typeof Tesseract === 'undefined') {
+            metaEl.textContent = `Gambar · ${sizeKb} KB · Butuh koneksi internet untuk OCR`;
+            showToast('Library OCR belum termuat. Periksa koneksi internet lalu coba lagi.', 'warn');
+            updateSourceCount();
+            return;
+          }
+          showToast('Menjalankan OCR gambar (Bahasa Indonesia + Inggris)...', 'info');
+          metaEl.textContent = `Gambar · ${sizeKb} KB · Memproses OCR...`;
+          const ocrRes = await Tesseract.recognize(file, 'ind+eng', {
+            logger: m => {
+              if (m.status === 'recognizing text') {
+                metaEl.textContent = `OCR gambar: ${Math.round((m.progress || 0) * 100)}%`;
+              }
+            }
+          });
+          const ocrText = (ocrRes.data.text || '').trim();
+          if (ocrText) {
+            sourceBox.value = ocrText;
+            metaEl.textContent = `Gambar · ${sizeKb} KB · Teks OCR berhasil diekstrak!`;
+            showToast('Teks dari gambar berhasil dibaca dengan OCR!', 'success');
+          } else {
+            metaEl.textContent = `Gambar · ${sizeKb} KB · Teks tidak terdeteksi`;
+            showToast('Tidak ada teks jelas yang terbaca dari gambar tersebut.', 'warn');
+          }
+        } else {
+          thumb.classList.add('hidden');
+          icon.classList.remove('hidden');
+          metaEl.textContent = `${ext.toUpperCase()} · ${sizeKb} KB · Format .doc lama disarankan disimpan ke .docx/.pdf`;
+          showToast('Untuk file .doc lama, simpan ulang sebagai .docx atau .pdf agar isi terbaca otomatis.', 'warn');
+        }
+      } catch (err) {
+        console.error(err);
+        metaEl.textContent = `Gagal membaca file: ${file.name}`;
+        showToast('Gagal mengekstrak isi file. Pastikan file tidak terkunci password & koneksi aktif.', 'error');
       }
       updateSourceCount();
     }
