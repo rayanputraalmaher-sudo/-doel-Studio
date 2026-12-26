@@ -1351,20 +1351,33 @@ PASAL 3 - FORCE MAJEURE DAN PENYELESAIAN SENGKETA
         if (!/pengakhiran|termination|wanprestasi/i.test(processed)) legalNotes.push('Saran Hukum: Pertimbangkan menambahkan klausul Pengakhiran Perjanjian & Wanprestasi.');
       }
 
-      // 5. Build Structured HTML with Epic Headings & Numbering
-      const lines = processed.split(/\r?\n/);
-      let htmlParts = [];
-      let titleUsed = false;
+      // 5. SMART DOCUMENT CLEANER, PARAGRAPH MERGER & EXECUTIVE FORMATTER
+      const rawLines = processed.split(/\r?\n/).map(l => l.trim());
       const align = optJustify ? 'justify' : 'left';
-
       const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
       const langLabel = document.getElementById('targetLang').selectedOptions[0].text;
       const toneLabel = currentTone === 'formal' ? 'Formal' : currentTone === 'semiformal' ? 'Semi Formal' : 'Informal';
 
+      // 5a. Detect repeated page footers / headers (appearing >= 2 times) & remove stray page numbers
+      const freq = {};
+      rawLines.forEach(l => {
+        if (!l) return;
+        const norm = l.replace(/\s+\d{1,3}$/, '').trim().toLowerCase();
+        if (norm.length >= 12) freq[norm] = (freq[norm] || 0) + 1;
+      });
+      const repeatedHeaders = new Set(Object.keys(freq).filter(k => freq[k] >= 2));
+
+      const cleanedLines = rawLines.filter(l => {
+        if (!l) return true;
+        if (/^\d{1,3}$/.test(l)) return false; // stray page number
+        const norm = l.replace(/\s+\d{1,3}$/, '').trim().toLowerCase();
+        if (repeatedHeaders.has(norm)) return false; // repeated slide/PDF footer
+        return true;
+      });
+
       const applyItalicize = (txt) => {
         if (!optItalic || targetLang !== 'id') return txt;
         let out = txt;
-        // Sort longest phrases first
         const sorted = [...FOREIGN_TERMS].sort((a, b) => b.length - a.length);
         sorted.forEach(term => {
           const esc = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1377,71 +1390,181 @@ PASAL 3 - FORCE MAJEURE DAN PENYELESAIAN SENGKETA
         return out;
       };
 
-      let listBuffer = [];
-      const flushList = () => {
-        if (listBuffer.length) {
-          htmlParts.push('<ol style="margin-left:1.5rem;margin-bottom:0.7rem;">' + listBuffer.map(li => `<li style="text-align:${align};">${li}</li>`).join('') + '</ol>');
-          listBuffer = [];
+      // Extract clean document title & subtitle metadata from first few non-empty lines
+      const nonEmptyIdx = [];
+      for (let k = 0; k < cleanedLines.length && nonEmptyIdx.length < 6; k++) {
+        if (cleanedLines[k]) nonEmptyIdx.push(k);
+      }
+
+      let mainTitle = 'DOKUMEN RESMI';
+      let subLines = [];
+      let bodyStartIdx = 0;
+
+      if (nonEmptyIdx.length > 0) {
+        mainTitle = cleanedLines[nonEmptyIdx[0]];
+        bodyStartIdx = nonEmptyIdx[0] + 1;
+        for (let m = 1; m < nonEmptyIdx.length; m++) {
+          const candidate = cleanedLines[nonEmptyIdx[m]];
+          if (/^(BAGIAN|BAB|PASAL|ARTICLE|I\.|II\.|1\.|TUJUAN|SASARAN|PENDAHULUAN|LATAR BELAKANG)/i.test(candidate)) break;
+          if (candidate.length <= 75) {
+            subLines.push(candidate);
+            bodyStartIdx = nonEmptyIdx[m] + 1;
+          } else {
+            break;
+          }
+        }
+      }
+
+      const isMainSection = (line) => {
+        if (isLegal && /^(PASAL|ARTICLE|المادة)\s+\d+/i.test(line)) return true;
+        if (/^(BAGIAN\s+[A-Z0-9]+|BAB\s+[IVXLCDM]+|[IVXLCDM]+\.\s+[A-Z])/i.test(line) && line.length < 100) return true;
+        if (/^(TUJUAN|SASARAN|LATAR BELAKANG|PENDAHULUAN|METODE|HASIL|PEMBAHASAN|SIMPULAN|KESIMPULAN|PENUTUP|DASAR HUKUM|AGENDA|RINGKASAN|KETENTUAN UMUM|MEKANISME|DAFTAR PUSTAKA)$/i.test(line.replace(/[:.]+$/, '').trim())) return true;
+        if (/^[A-Z0-9\s\-\/&,]{4,60}$/.test(line) && !/[.!?]$/.test(line) && line.split(/\s+/).length <= 8) return true;
+        return false;
+      };
+
+      const isSubHeading = (line) => {
+        if (/^(\d+\.|\d+\.\d+|TAHAP\s+\d+|JALUR\s+[A-Z]|H\s*-\s*\d+)/i.test(line) && line.length < 95 && !/[.!?]$/.test(line)) return true;
+        if (/^[A-Z][^.!?;]{3,75}\?$/.test(line)) return true;
+        return false;
+      };
+
+      const isExplicitBullet = (line) => /^([•\-–\*]|[a-zA-Z]\.|\d+\.)\s+/.test(line);
+      const isTimelineRow = (line) => /^H\s*-\s*\d+/i.test(line);
+
+      // Build Executive Document Header (clean like Proposal tab!)
+      let htmlParts = [];
+      if (std === 'SLI-2023 (Badan Bahasa)') {
+        htmlParts.push(`
+          <div style="text-align:center;border-bottom:2.5px double #0f172a;padding-bottom:12px;margin-bottom:16px;">
+            <p style="text-align:center;font-size:0.78em;letter-spacing:0.14em;text-transform:uppercase;color:#475569;margin-bottom:4px;">${isLegal ? 'DOKUMEN HUKUM' : 'NASKAH RESMI'} · ${escapeHtml(std)}</p>
+            <h1 style="font-family:'Times New Roman',Times,serif;font-size:14pt;font-weight:bold;text-align:center;text-transform:none;margin:4px 0 4px;letter-spacing:0;color:#0f172a;">${applyItalicize(escapeHtml(mainTitle))}</h1>
+            ${subLines.length ? `<p style="text-align:center;font-size:11pt;color:#334155;margin:4px 0 6px;">${subLines.map(x => escapeHtml(x)).join(' · ')}</p>` : ''}
+            <p style="text-align:center;font-size:9.5pt;color:#64748b;margin:4px 0 0;">Gaya Bahasa: <strong>${toneLabel}</strong> · Bahasa: <strong>${langLabel}</strong> · Tanggal: ${todayStr}</p>
+          </div>
+        `);
+      } else {
+        htmlParts.push(`
+          <div style="text-align:center;border-bottom:3px double #0f172a;padding-bottom:14px;margin-bottom:18px;">
+            <p style="text-align:center;font-size:0.78em;letter-spacing:0.15em;text-transform:uppercase;color:#475569;margin-bottom:4px;">${isLegal ? 'DOKUMEN HUKUM RESMI' : 'DOKUMEN RESMI TERSTRUKTUR'}</p>
+            <h1 style="margin:4px 0 6px;line-height:1.25;">${escapeHtml(mainTitle.toUpperCase())}</h1>
+            ${subLines.length ? `<p style="text-align:center;font-size:0.95em;color:#334155;margin:2px 0 6px;"><strong>${subLines.map(x => escapeHtml(x)).join('</strong><br><strong>')}</strong></p>` : ''}
+            <p style="text-align:center;font-size:0.84em;color:#64748b;margin:4px 0 0;">Standar: <strong>${escapeHtml(std)}</strong> · Gaya: <strong>${toneLabel}</strong> · Bahasa: <strong>${langLabel}</strong> · Tanggal: ${todayStr}</p>
+          </div>
+        `);
+      }
+
+      // 5b. Walk body lines, merge broken sentences, group lists & timeline tables cleanly
+      let listBuf = [];
+      let paraBuf = '';
+      let timelineBuf = [];
+
+      const flushPara = () => {
+        if (paraBuf.trim()) {
+          const clean = applyItalicize(escapeHtml(paraBuf.trim().replace(/\s{2,}/g, ' ')));
+          htmlParts.push(`<p style="text-align:${align};margin-bottom:0.7rem;">${clean}</p>`);
+          paraBuf = '';
         }
       };
 
-      lines.forEach((rawLine, idx) => {
-        const line = rawLine.trim();
+      const flushList = (ordered = false) => {
+        if (listBuf.length) {
+          const tag = ordered ? 'ol' : 'ul';
+          htmlParts.push(`<${tag} style="margin:0.35rem 0 0.85rem 1.45rem;">` + listBuf.map(li => `<li style="text-align:${align};margin-bottom:0.3rem;">${li}</li>`).join('') + `</${tag}>`);
+          listBuf = [];
+        }
+      };
+
+      const flushTimeline = () => {
+        if (timelineBuf.length) {
+          htmlParts.push(`
+            <table>
+              <thead><tr><th style="width:18%;text-align:center;">Jadwal</th><th>Tahapan / Kegiatan</th></tr></thead>
+              <tbody>${timelineBuf.map(row => `<tr><td style="text-align:center;font-weight:700;">${escapeHtml(row.time)}</td><td>${applyItalicize(escapeHtml(row.desc))}</td></tr>`).join('')}</tbody>
+            </table>
+          `);
+          timelineBuf = [];
+        }
+      };
+
+      for (let i = bodyStartIdx; i < cleanedLines.length; i++) {
+        const line = cleanedLines[i];
         if (!line) {
-          flushList();
-          return;
+          flushPara();
+          continue;
         }
-        const safe = escapeHtml(line);
 
-        // First non-empty line = Main Title
-        if (!titleUsed && optHeading && idx < 3 && line.length < 130) {
-          titleUsed = true;
-          if (std === 'SLI-2023 (Badan Bahasa)') {
-            htmlParts.push(`<h1 style="font-family:'Times New Roman',Times,serif;font-size:14pt;font-weight:bold;text-align:center;text-transform:none;margin-bottom:4pt;letter-spacing:0;">${applyItalicize(safe)}</h1>`);
-            htmlParts.push(`<p style="font-family:'Times New Roman',Times,serif;font-size:12pt;font-style:italic;text-align:center;color:#334155;margin-top:0;margin-bottom:10pt;">(Judul Bahasa Inggris — sesuaikan di sini)</p>`);
-            htmlParts.push(`<p style="font-family:'Times New Roman',Times,serif;font-size:12pt;font-weight:bold;text-align:center;margin-bottom:2pt;">Nama Penulis</p>`);
-            htmlParts.push(`<p style="font-family:'Times New Roman',Times,serif;font-size:11pt;text-align:center;margin-top:0;margin-bottom:2pt;">Nama Institusi / Afiliasi</p>`);
-            htmlParts.push(`<p style="font-family:'Times New Roman',Times,serif;font-size:11pt;text-align:center;margin-top:0;margin-bottom:14pt;border-bottom:1.5pt solid #0f172a;padding-bottom:8pt;">posel: nama@institusi.go.id</p>`);
-          } else {
-            htmlParts.push(`<h1>${safe.toUpperCase()}</h1>`);
-            htmlParts.push(`<p style="text-align:center;font-size:0.88em;color:#475569;margin-bottom:1.1rem;border-bottom:2px solid #0f172a;padding-bottom:0.6rem;">Standar: <strong>${std}</strong> · Gaya: <strong>${toneLabel}</strong> · Bahasa: <strong>${langLabel}</strong> · Tanggal: ${todayStr}</p>`);
+        if (isTimelineRow(line)) {
+          flushPara();
+          flushList(false);
+          let descParts = [];
+          while (i + 1 < cleanedLines.length && cleanedLines[i + 1] && !isTimelineRow(cleanedLines[i + 1]) && !isMainSection(cleanedLines[i + 1]) && !isSubHeading(cleanedLines[i + 1]) && cleanedLines[i + 1].length < 90) {
+            i++;
+            descParts.push(cleanedLines[i]);
           }
-          return;
+          timelineBuf.push({ time: line, desc: descParts.join('; ') || '-' });
+          continue;
+        } else if (timelineBuf.length) {
+          flushTimeline();
         }
 
-        // Legal PASAL heading
-        if (isLegal && /^(PASAL|ARTICLE|المادة)\s+\d+/i.test(line)) {
-          flushList();
-          htmlParts.push(`<h2 style="text-align:center;border:none;text-transform:uppercase;margin-top:1.25rem;color:#0f172a;">${applyItalicize(safe.toUpperCase())}</h2>`);
-          return;
-        }
-
-        // Numbered Heading like "1. Latar Belakang" or "BAB I"
-        if (optHeading && (/^(\d+\.|[IVXLCDM]+\.|BAB\s+[IVXLCDM]+)\s+[A-Za-z]/.test(line) && line.length < 85 && !/[.!?]$/.test(line))) {
-          flushList();
-          htmlParts.push(`<h2>${applyItalicize(safe.toUpperCase())}</h2>`);
-          return;
-        }
-
-        // Sub-clause / numbered item like "a. ..." or "1.1 ..."
-        if (/^([a-z]\.|\d+\.\d+)\s+/i.test(line)) {
-          if (isLegal && /^\d+\.\d+/.test(line)) {
-            flushList();
-            htmlParts.push(`<p class="legal-clause" style="text-align:${align};">${applyItalicize(safe)}</p>`);
+        if (optHeading && isMainSection(line)) {
+          flushPara();
+          flushList(false);
+          const cleanH = applyItalicize(escapeHtml(line.replace(/:\s*$/, '').toUpperCase()));
+          if (isLegal && /^(PASAL|ARTICLE|المادة)\s+\d+/i.test(line)) {
+            htmlParts.push(`<h2 style="text-align:center;border:none;border-top:1px solid #cbd5e1;padding-top:10px;text-transform:uppercase;margin-top:1.3rem;color:#0f172a;">${cleanH}</h2>`);
           } else {
-            const cleanItem = safe.replace(/^([a-z]\.|\d+\.\d+)\s+/i, '');
-            listBuffer.push(applyItalicize(cleanItem));
+            htmlParts.push(`<h2 style="text-transform:uppercase;margin-top:1.25rem;margin-bottom:0.5rem;border-bottom:1.5px solid #cbd5e1;padding-bottom:3px;color:#0f172a;">${cleanH}</h2>`);
           }
-          return;
+          continue;
         }
 
-        flushList();
-        const formattedPara = applyItalicize(safe);
-        htmlParts.push(`<p style="text-align:${align};">${formattedPara}</p>`);
-      });
-      flushList();
+        if (optHeading && isSubHeading(line)) {
+          flushPara();
+          flushList(false);
+          htmlParts.push(`<h3 style="margin-top:0.85rem;margin-bottom:0.35rem;color:#1e293b;font-weight:700;">${applyItalicize(escapeHtml(line))}</h3>`);
+          continue;
+        }
 
-      // Add formal footer signature block for Legal mode
+        if (isExplicitBullet(line)) {
+          flushPara();
+          const stripped = line.replace(/^([•\-–\*]|[a-zA-Z]\.|\d+\.)\s+/, '');
+          listBuf.push(applyItalicize(escapeHtml(stripped)));
+          continue;
+        }
+
+        if (/^[A-Za-z0-9\s\/]{3,28}:\s+.+/.test(line) && line.length < 130) {
+          flushPara();
+          flushList(false);
+          const colonIdx = line.indexOf(':');
+          const k = escapeHtml(line.slice(0, colonIdx).trim());
+          const v = applyItalicize(escapeHtml(line.slice(colonIdx + 1).trim()));
+          htmlParts.push(`<p style="text-align:${align};margin-bottom:0.35rem;"><strong>${k}:</strong> ${v}</p>`);
+          continue;
+        }
+
+        const nextLine = i + 1 < cleanedLines.length ? cleanedLines[i + 1] : '';
+        if (!paraBuf && line.length < 80 && !/[.!?]$/.test(line) && (!nextLine || nextLine.length < 85)) {
+          listBuf.push(applyItalicize(escapeHtml(line)));
+          continue;
+        }
+
+        if (listBuf.length) flushList(false);
+        if (isLegal && /^\d+\.\d+/.test(line)) {
+          flushPara();
+          htmlParts.push(`<p class="legal-clause" style="text-align:${align};">${applyItalicize(escapeHtml(line))}</p>`);
+        } else {
+          paraBuf += (paraBuf ? ' ' : '') + line;
+          if (/[.!?]$/.test(line) && paraBuf.length > 140) {
+            flushPara();
+          }
+        }
+      }
+      flushPara();
+      flushList(false);
+      flushTimeline();
+
       if (isLegal) {
         htmlParts.push(`
           <div style="margin-top:2rem;border-top:1px solid #cbd5e1;padding-top:1rem;">
