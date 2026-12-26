@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>@doelPro Studio — AI Dokumen, Hukum, KBBI & Proposal RAB</title>
   <meta name="theme-color" content="#1e2a1a">
-  <meta name="description" content="@doelPro Studio: Editor KBBI/EYD V, Dokumen Hukum, Terjemahan, Ekspor Word/PDF/PPT, dan Proposal RAB.">
+  <meta name="description" content="@doelPro Studio: Editor KBBI/EYD V, Pedoman SLI-2023 Badan Bahasa, Dokumen Hukum, Ekspor Word/PDF/PPT, dan Proposal RAB.">
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
@@ -162,7 +162,7 @@
       }
       @page {
         size: A4;
-        margin: 2cm;
+        margin: 3cm 3cm 3cm 3.5cm;
       }
     }
   </style>
@@ -311,7 +311,8 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label for="writingStandard" class="block text-[11px] font-semibold text-slate-600 mb-1">Standar Penulisan Dunia</label>
-              <select id="writingStandard" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#4c633b]/40">
+              <select id="writingStandard" onchange="onStandardChange()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#4c633b]/40">
+                <option value="SLI-2023 (Badan Bahasa)" selected>Pedoman Makalah SLI-2023 (Badan Bahasa)</option>
                 <option value="EYD V / KBBI VI">EYD V / KBBI VI (Resmi ID)</option>
                 <option value="Tata Naskah Dinas RI">Tata Naskah Dinas / Surat Resmi</option>
                 <option value="APA 7th Edition">APA 7th Edition (Akademik)</option>
@@ -377,7 +378,8 @@
           <div>
             <label for="pageMargin" class="block text-[11px] font-semibold text-slate-600 mb-1">Margin Halaman (A4)</label>
             <select id="pageMargin" onchange="applyTypography()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800">
-              <option value="normal" selected>Normal Resmi (Atas/Bawah/Kiri/Kanan: 2,54 cm)</option>
+              <option value="sli2023" selected>SLI-2023 Badan Bahasa (Kiri 3,5 cm · Atas/Kanan/Bawah 3 cm)</option>
+              <option value="normal">Normal Resmi (Atas/Bawah/Kiri/Kanan: 2,54 cm)</option>
               <option value="skripsi">Standar Akademik / Skripsi (4-3-3-3 cm)</option>
               <option value="narrow">Ringkas / Efisien (1,5 cm)</option>
             </select>
@@ -484,7 +486,7 @@
         <div class="bg-slate-200/70 rounded-2xl p-3 sm:p-6 overflow-x-auto border border-slate-300/60">
           <div id="printArea" class="paper-sheet rounded-sm p-8 sm:p-12" contenteditable="true" spellcheck="false" style="font-family: 'Times New Roman', Times, serif; font-size: 12pt; line-height: 1.5;">
             <h1>LAPORAN EVALUASI TRANSFORMASI DIGITAL</h1>
-            <p style="text-align: center; font-size: 0.9em; color: #475569; margin-bottom: 1.2rem;">Standar Penulisan: EYD V / KBBI VI · Gaya Bahasa: Formal · Nomor Dokumen: 01/LAP/XII/2026</p>
+            <p style="text-align: center; font-size: 0.9em; color: #475569; margin-bottom: 1.2rem;">Standar: Pedoman Penulisan Makalah SLI-2023 (Badan Bahasa) · TNR 12 pt · Spasi 1,5 · Margin A4 (3,5–3–3–3 cm)</p>
             <h2>I. PENDAHULUAN</h2>
             <p>Dokumen ini merupakan hasil penyempurnaan awal menggunakan <strong>@doelPro Studio</strong>. Seluruh kesalahan ketik (<em>typo</em>) nonbaku telah disesuaikan dengan acuan Kamus Besar Bahasa Indonesia (KBBI), sementara istilah bahasa asing ditulis miring secara konsisten sesuai kaidah EYD V.</p>
             <h2>II. RINGKASAN EKSEKUTIF</h2>
@@ -998,7 +1000,8 @@ PASAL 3 - FORCE MAJEURE DAN PENYELESAIAN SENGKETA
       sheet.style.fontSize = document.getElementById('fontSize').value + 'pt';
       sheet.style.lineHeight = document.getElementById('lineSpacing').value;
       const margin = document.getElementById('pageMargin').value;
-      if (margin === 'normal') sheet.style.padding = '48px 48px';
+      if (margin === 'sli2023') sheet.style.padding = '56px 56px 56px 66px'; // ~3cm top/right/bottom, 3.5cm left
+      else if (margin === 'normal') sheet.style.padding = '48px 48px';
       else if (margin === 'skripsi') sheet.style.padding = '56px 46px 46px 68px';
       else sheet.style.padding = '28px 28px';
 
@@ -1008,6 +1011,18 @@ PASAL 3 - FORCE MAJEURE DAN PENYELESAIAN SENGKETA
           el.style.textAlign = justify ? 'justify' : 'left';
         }
       });
+    }
+
+    function onStandardChange() {
+      const std = document.getElementById('writingStandard').value;
+      if (std === 'SLI-2023 (Badan Bahasa)') {
+        document.getElementById('fontFamily').value = "'Times New Roman', Times, serif";
+        document.getElementById('fontSize').value = '12';
+        document.getElementById('lineSpacing').value = '1.5';
+        document.getElementById('pageMargin').value = 'sli2023';
+        applyTypography();
+        showToast('Format SLI-2023 Badan Bahasa diterapkan: TNR 12pt, spasi 1,5, A4 (3,5-3-3-3 cm).', 'info');
+      }
     }
 
     // =========================================================================
@@ -1305,6 +1320,27 @@ PASAL 3 - FORCE MAJEURE DAN PENYELESAIAN SENGKETA
         transNotice.classList.add('hidden');
       }
 
+      // 3b. SLI-2023 (Badan Bahasa) Compliance Audit
+      let sliNotes = [];
+      if (std === 'SLI-2023 (Badan Bahasa)') {
+        sliNotes.push('Judul: Times New Roman 14 pt tebal (ID & EN), Penulis 12 pt tebal, Institusi & posel 11 pt.');
+        sliNotes.push('Tata letak: A4, Times New Roman 12 pt, spasi 1,5, margin kiri 3,5 cm & atas/kanan/bawah 3 cm.');
+        const over3Digits = processed.match(/^\d+\.\d+\.\d+\.\d+/gm);
+        if (over3Digits && over3Digits.length) {
+          sliNotes.push(`Peringatan Subbab: Ditemukan ${over3Digits.length} penomoran lebih dari 3 digit (SLI-2023 membatasi maks. 3 digit seperti 1.1.1).`);
+        } else {
+          sliNotes.push('Penomoran subbab sesuai batas maksimal 3 digit (mis. 1.1, 1.1.1).');
+        }
+        if (!/abstrak|abstract/i.test(processed)) sliNotes.push('Saran: Tambahkan bagian I. Abstrak (bahasa Indonesia & bahasa Inggris).');
+        if (!/daftar pustaka/i.test(processed)) sliNotes.push('Saran: Tambahkan Daftar Pustaka diurutkan alfabetis & kronologis.');
+        if (!/simpulan|kesimpulan/i.test(processed)) sliNotes.push('Saran: Pastikan terdapat bagian Simpulan di akhir pembahasan.');
+        if (/\([A-Z][a-z]+\s+\d{4}(?::\s*\d+)?\)/.test(processed)) {
+          sliNotes.push('Format pengutipan dalam kurung (Penulis Tahun) terdeteksi sesuai SLI-2023.');
+        } else {
+          sliNotes.push('Saran Pengutipan: Gunakan format (Penulis Tahun), contoh: (Thompson 1990).');
+        }
+      }
+
       // 4. Legal Risk Detection
       if (isLegal) {
         if (/force majeure/i.test(processed)) legalNotes.push('Klausul Force Majeure terdeteksi — pastikan jangka waktu pemberitahuan tertulis (mis. 7 hari kalender) dicantumkan.');
@@ -1357,11 +1393,19 @@ PASAL 3 - FORCE MAJEURE DAN PENYELESAIAN SENGKETA
         }
         const safe = escapeHtml(line);
 
-        // First non-empty line = Epic Main Title
-        if (!titleUsed && optHeading && idx < 3 && line.length < 110) {
+        // First non-empty line = Main Title
+        if (!titleUsed && optHeading && idx < 3 && line.length < 130) {
           titleUsed = true;
-          htmlParts.push(`<h1>${safe.toUpperCase()}</h1>`);
-          htmlParts.push(`<p style="text-align:center;font-size:0.88em;color:#475569;margin-bottom:1.1rem;border-bottom:2px solid #0f172a;padding-bottom:0.6rem;">Standar: <strong>${std}</strong> · Gaya: <strong>${toneLabel}</strong> · Bahasa: <strong>${langLabel}</strong> · Tanggal: ${todayStr}</p>`);
+          if (std === 'SLI-2023 (Badan Bahasa)') {
+            htmlParts.push(`<h1 style="font-family:'Times New Roman',Times,serif;font-size:14pt;font-weight:bold;text-align:center;text-transform:none;margin-bottom:4pt;letter-spacing:0;">${applyItalicize(safe)}</h1>`);
+            htmlParts.push(`<p style="font-family:'Times New Roman',Times,serif;font-size:12pt;font-style:italic;text-align:center;color:#334155;margin-top:0;margin-bottom:10pt;">(Judul Bahasa Inggris — sesuaikan di sini)</p>`);
+            htmlParts.push(`<p style="font-family:'Times New Roman',Times,serif;font-size:12pt;font-weight:bold;text-align:center;margin-bottom:2pt;">Nama Penulis</p>`);
+            htmlParts.push(`<p style="font-family:'Times New Roman',Times,serif;font-size:11pt;text-align:center;margin-top:0;margin-bottom:2pt;">Nama Institusi / Afiliasi</p>`);
+            htmlParts.push(`<p style="font-family:'Times New Roman',Times,serif;font-size:11pt;text-align:center;margin-top:0;margin-bottom:14pt;border-bottom:1.5pt solid #0f172a;padding-bottom:8pt;">posel: nama@institusi.go.id</p>`);
+          } else {
+            htmlParts.push(`<h1>${safe.toUpperCase()}</h1>`);
+            htmlParts.push(`<p style="text-align:center;font-size:0.88em;color:#475569;margin-bottom:1.1rem;border-bottom:2px solid #0f172a;padding-bottom:0.6rem;">Standar: <strong>${std}</strong> · Gaya: <strong>${toneLabel}</strong> · Bahasa: <strong>${langLabel}</strong> · Tanggal: ${todayStr}</p>`);
+          }
           return;
         }
 
@@ -1439,6 +1483,10 @@ PASAL 3 - FORCE MAJEURE DAN PENYELESAIAN SENGKETA
           `<span class="px-2 py-0.5 rounded-md bg-[#eef2e8] border border-[#cbd6ba] text-[11px]"><em>${it}</em></span>`
         ).join('') + '</div>';
       }
+      if (sliNotes.length) {
+        logsHtml += `<div class="font-bold text-[#2b3c23] mb-1">📘 Audit Pedoman SLI-2023 (Badan Bahasa):</div>`;
+        logsHtml += '<ul class="list-disc ml-4 space-y-1 text-slate-700 mb-2.5">' + sliNotes.map(n => `<li>${n}</li>`).join('') + '</ul>';
+      }
       if (legalNotes.length) {
         logsHtml += `<div class="font-bold text-amber-800 mb-1">⚖️ Catatan &amp; Audit Risiko Hukum:</div>`;
         logsHtml += '<ul class="list-disc ml-4 space-y-1 text-amber-900">' + legalNotes.map(n => `<li>${n}</li>`).join('') + '</ul>';
@@ -1464,7 +1512,7 @@ PASAL 3 - FORCE MAJEURE DAN PENYELESAIAN SENGKETA
           <meta charset="utf-8">
           <title>${title}</title>
           <style>
-            @page { size: A4; margin: 2.54cm; }
+            @page { size: A4; margin: 3cm 3cm 3cm 3.5cm; }
             body { font-family: ${fontFamily}; font-size: ${fontSize}pt; line-height: ${lineSpacing}; color: #0f172a; }
             h1 { text-align: center; text-transform: uppercase; font-size: 1.4em; margin-bottom: 6pt; }
             h2 { border-bottom: 1pt solid #94a3b8; padding-bottom: 2pt; margin-top: 14pt; font-size: 1.15em; }
